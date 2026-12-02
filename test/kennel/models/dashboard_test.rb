@@ -149,6 +149,25 @@ describe Kennel::Models::Dashboard do
       end
     end
 
+    describe "tab widget references" do
+      note = { definition: { type: "note", content: "a" } }.freeze
+
+      it "is valid when all widgets are referenced" do
+        d = dashboard(widgets: -> { [note, note] }, tabs: -> { [{ name: "A", widget_ids: ["@1"] }, { name: "B", widget_ids: ["@2"] }] })
+        validation_errors_from(d).must_equal []
+      end
+
+      it "complains about unreferenced widgets" do
+        d = dashboard(widgets: -> { [note, note, note] }, tabs: -> { [{ name: "A", widget_ids: ["@1"] }] })
+        validation_errors_from(d).must_equal ["tabs must reference all top-level widgets, missing: @2, @3 (1 based index)"]
+      end
+
+      it "complains about references to missing widgets" do
+        d = dashboard(widgets: -> { [note] }, tabs: -> { [{ name: "A", widget_ids: ["@1", "@3", "@0"] }] })
+        validation_errors_from(d).must_equal ["tabs reference top-level widgets that do not exist: @3, @0 (1 based index)"]
+      end
+    end
+
     describe "default_timeframe" do
       it "does not add default_timeframe by default" do
         dashboard.build_json.key?(:default_timeframe).must_equal false

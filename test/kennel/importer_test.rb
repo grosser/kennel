@@ -194,8 +194,31 @@ describe Kennel::Importer do
       RUBY
     end
 
+    it "imports dashboard tab widget_ids as references" do
+      response = {
+        id: "abc",
+        title: "a",
+        widgets: [{ id: 11, definition: { type: "note" } }, { id: 22, definition: { type: "note" } }],
+        tabs: [{ id: 1, name: "A", widget_ids: [22, 11] }]
+      }
+      stub_datadog_request(:get, "dashboard/abc").to_return(body: response.to_json)
+      importer.import("dashboard", "abc").must_include %(widget_ids: [\n          "@2",\n          "@1"\n        ])
+    end
+
+    it "fails when a dashboard tab references an unknown widget id" do
+      response = {
+        id: "abc",
+        title: "a",
+        widgets: [{ id: 11, definition: { type: "note" } }],
+        tabs: [{ id: 1, name: "A", widget_ids: [99] }]
+      }
+      stub_datadog_request(:get, "dashboard/abc").to_return(body: response.to_json)
+      e = assert_raises(RuntimeError) { importer.import("dashboard", "abc") }
+      e.message.must_equal "99 is not a valid widget id"
+    end
+
     it "imports dashboard tabs without ids" do
-      response = { id: "abc", title: "a", tabs: [{ id: 123, name: "A" }, { name: "B" }] }
+      response = { id: "abc", title: "a", widgets: [], tabs: [{ id: 123, name: "A", widget_ids: [] }, { name: "B", widget_ids: [] }] }
       stub_datadog_request(:get, "dashboard/abc").to_return(body: response.to_json)
       dash = importer.import("dashboard", "abc")
       dash.must_equal <<~RUBY
@@ -207,13 +230,16 @@ describe Kennel::Importer do
           tabs: -> {
             [
               {
-                name: "A"
+                name: "A",
+                widget_ids: []
               },
               {
-                name: "B"
+                name: "B",
+                widget_ids: []
               }
             ]
-          }
+          },
+          widgets: -> { [] }
         )
       RUBY
     end
