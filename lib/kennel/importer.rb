@@ -27,6 +27,12 @@ module Kennel
           data[:primary] = data[:timeframe]
         end
       end
+
+      # normalize removes widget ids, so reference them first
+      if resource == "dashboard"
+        data[:tabs]&.each { |tab| model.widget_ids_to_references!(data, tab) }
+      end
+
       model.normalize({}, data) # removes id
       data[:id] = id
 

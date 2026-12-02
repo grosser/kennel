@@ -271,6 +271,12 @@ Remove the code that created the resource. The next update will delete it (see a
   end
  ```
 
+#### Dashboard tabs
+ - `tabs: -> { [{ name: "Overview", widget_ids: ["@1", "@2"] }, { name: "Details", widget_ids: ["@3"] }] }`
+ - `@N` references the Nth top-level widget (1 based, same order as `widgets`), datadog replaces it with the real widget id
+ - every top-level widget must be referenced by a tab and references must exist, otherwise validation fails
+ - do not set tab `id` or widget `id`, `rake kennel:import` writes `@N` references and plan shows real ids as `@N`
+
 ### Adding a new synthetic test
  - go to [datadog synthetic tests UI](https://app.datadoghq.com/synthetics/tests) and click on _New_ to create a test
  - see below

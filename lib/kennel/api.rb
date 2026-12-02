@@ -104,7 +104,7 @@ module Kennel
 
       return unless (tabs = attributes[:tabs])
 
-      # backfill tag ids ... first by name, then just whatever we got left
+      # backfill tag ids ... first by name, then whatever we got left, then new fake id
       # not setting nils so we get the proper `{"errors":["Required parameter 'id' is missing"]}` error
       tab_name_to_id = {}
       current[:tabs]&.each do |tab|
@@ -118,6 +118,9 @@ module Kennel
         next if tab[:id]
         next unless (id = tab_name_to_id.delete(tab_name_to_id.keys.first)) # reuse renamed tabs so links keep working
         tab[:id] ||= id
+      end
+      tabs.each do |tab|
+        tab[:id] ||= SecureRandom.uuid
       end
     end
 

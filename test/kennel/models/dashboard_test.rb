@@ -149,6 +149,25 @@ describe Kennel::Models::Dashboard do
       end
     end
 
+    describe "tab widget references" do
+      note = { definition: { type: "note", content: "a" } }.freeze
+
+      it "is valid when all widgets are referenced" do
+        d = dashboard(widgets: -> { [note, note] }, tabs: -> { [{ name: "A", widget_ids: ["@1"] }, { name: "B", widget_ids: ["@2"] }] })
+        validation_errors_from(d).must_equal []
+      end
+
+      it "complains about unreferenced widgets" do
+        d = dashboard(widgets: -> { [note, note, note] }, tabs: -> { [{ name: "A", widget_ids: ["@1"] }] })
+        validation_errors_from(d).must_equal ["tabs must reference all top-level widgets, missing: @2, @3 (1 based index)"]
+      end
+
+      it "complains about references to missing widgets" do
+        d = dashboard(widgets: -> { [note] }, tabs: -> { [{ name: "A", widget_ids: ["@1", "@3", "@0"] }] })
+        validation_errors_from(d).must_equal ["tabs reference top-level widgets that do not exist: @3, @0 (1 based index)"]
+      end
+    end
+
     describe "default_timeframe" do
       it "does not add default_timeframe by default" do
         dashboard.build_json.key?(:default_timeframe).must_equal false
@@ -330,6 +349,26 @@ describe Kennel::Models::Dashboard do
     it "ignores tab ids" do
       json = expected_json.merge(tabs: [{ id: 123, name: "A" }])
       call(dashboard(tabs: -> { [{ name: "A" }] }), json).must_equal []
+    end
+
+    it "shows tab widget_ids as @N references when expected uses them" do
+      widgets = [{ id: 11, definition: { type: "note", content: "a" } }, { id: 22, definition: { type: "note", content: "b" } }]
+      json = expected_json.merge(widgets: widgets, tabs: [{ id: 1, name: "A", widget_ids: [11, 22] }])
+      d = dashboard(
+        widgets: -> { [{ definition: { type: "note", content: "a" } }, { definition: { type: "note", content: "b" } }] },
+        tabs: -> { [{ name: "A", widget_ids: ["@1", "@2"] }] }
+      )
+      call(d, json).must_equal []
+    end
+
+    it "keeps real widget_ids when expected does not use @N references" do
+      widgets = [{ id: 11, definition: { type: "note", content: "a" } }]
+      json = expected_json.merge(widgets: widgets, tabs: [{ id: 1, name: "A", widget_ids: [11] }])
+      d = dashboard(
+        widgets: -> { [{ definition: { type: "note", content: "a" } }] },
+        tabs: -> { [{ name: "A", widget_ids: [11] }] }
+      )
+      call(d, json).must_equal []
     end
 
     it "ignores default styles" do

@@ -103,6 +103,7 @@ module Kennel
           ignore_default expected, actual, reflow_type: "auto" if expected[:layout_type] == "ordered"
 
           actual[:tabs]&.each { |t| t.delete :id } # we never want to update or compare tab ids, see api.rb
+          reference_widget_ids(expected, actual)
 
           widgets_pairs(expected, actual).each do |pair|
             pair.each { |w| sort_conditional_formats w }
@@ -112,7 +113,25 @@ module Kennel
           end
         end
 
+        # replace real widget ids in a tab with "@N" references to the Nth top-level widget
+        def widget_ids_to_references!(dashboard, tab)
+          id_to_ref = dashboard[:widgets].each_with_index.to_h { |w, i| [w.fetch(:id), "@#{i + 1}"] }
+          tab.fetch(:widget_ids).map! { |id| id_to_ref[id] || raise("#{id} is not a valid widget id") }
+        end
+
         private
+
+        # datadog resolves "@1" in tab widget_ids to the first top-level widget, but returns real ids,
+        # so show real ids as "@N" where users used "@N" to avoid a diff (but not if users used real ids)
+        def reference_widget_ids(expected, actual)
+          return unless (expected_tabs = expected[:tabs]) && (actual_tabs = actual[:tabs])
+
+          actual_tabs.each_with_index do |tab, i|
+            expected_ids = expected_tabs.dig(i, :widget_ids) || []
+            next unless expected_ids.first.to_s.start_with?("@")
+            widget_ids_to_references!(actual, tab)
+          end
+        end
 
         # conditional_formats ordering is randomly changed by datadog, compare a stable ordering
         def sort_conditional_formats(widget)
@@ -260,11 +279,34 @@ module Kennel
           )
         end
 
+        validate_tab_widget_references(data)
+
         # users should never set tab ids, if it happened then they did not use `import`
         if (ids = data[:tabs]&.filter_map { |t| t[:id] })&.any?
           invalid!(
             :dashboard_tab_id,
             "tabs should not set id, found #{ids.join(", ")}, use `rake kennel:import URL=` to import dashboards"
+          )
+        end
+      end
+
+      # every top-level widget must be shown in a tab, and tabs must not point at widgets that do not exist
+      def validate_tab_widget_references(data)
+        return unless (tabs = data[:tabs])
+        refs = tabs.flat_map { |t| t[:widget_ids] || [] }.grep(/\A@\d+\z/)
+        valid = (1..data[:widgets].size).to_a.map { |i| "@#{i}" }
+
+        if (invalid = refs - valid).any?
+          invalid!(
+            :dashboard_tab_invalid_widget_reference,
+            "tabs reference top-level widgets that do not exist: #{invalid.join(", ")} (1 based index)"
+          )
+        end
+
+        if (unused = valid - refs).any?
+          invalid!(
+            :dashboard_tab_unused_widget,
+            "tabs must reference all top-level widgets, missing: #{unused.join(", ")} (1 based index)"
           )
         end
       end
