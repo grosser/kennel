@@ -103,6 +103,7 @@ module Kennel
           ignore_default expected, actual, reflow_type: "auto" if expected[:layout_type] == "ordered"
 
           actual[:tabs]&.each { |t| t.delete :id } # we never want to update or compare tab ids, see api.rb
+          reference_widget_ids(expected, actual)
 
           widgets_pairs(expected, actual).each do |pair|
             pair.each { |w| sort_conditional_formats w }
@@ -113,6 +114,22 @@ module Kennel
         end
 
         private
+
+        # datadog resolves "@1" in tab widget_ids to the first top-level widget, but returns real ids,
+        # so show real ids as "@N" where expected uses "@N" to avoid a diff
+        def reference_widget_ids(expected, actual)
+          return unless (expected_tabs = expected[:tabs]) && (actual_tabs = actual[:tabs])
+          widget_id_to_ref = {}
+          actual[:widgets].each_with_index { |w, i| widget_id_to_ref[w[:id]] = "@#{i + 1}" }
+
+          actual_tabs.each_with_index do |tab, i|
+            expected_ids = expected_tabs.dig(i, :widget_ids) || []
+            next unless (ids = tab[:widget_ids])
+            tab[:widget_ids] = ids.each_with_index.map do |id, j|
+              expected_ids[j].to_s.start_with?("@") ? widget_id_to_ref.fetch(id, id) : id
+            end
+          end
+        end
 
         # conditional_formats ordering is randomly changed by datadog, compare a stable ordering
         def sort_conditional_formats(widget)

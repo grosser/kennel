@@ -332,6 +332,26 @@ describe Kennel::Models::Dashboard do
       call(dashboard(tabs: -> { [{ name: "A" }] }), json).must_equal []
     end
 
+    it "shows tab widget_ids as @N references when expected uses them" do
+      widgets = [{ id: 11, definition: { type: "note", content: "a" } }, { id: 22, definition: { type: "note", content: "b" } }]
+      json = expected_json.merge(widgets: widgets, tabs: [{ id: 1, name: "A", widget_ids: [11, 22] }])
+      d = dashboard(
+        widgets: -> { [{ definition: { type: "note", content: "a" } }, { definition: { type: "note", content: "b" } }] },
+        tabs: -> { [{ name: "A", widget_ids: ["@1", "@2"] }] }
+      )
+      call(d, json).must_equal []
+    end
+
+    it "keeps real widget_ids when expected does not use @N references" do
+      widgets = [{ id: 11, definition: { type: "note", content: "a" } }]
+      json = expected_json.merge(widgets: widgets, tabs: [{ id: 1, name: "A", widget_ids: [11] }])
+      d = dashboard(
+        widgets: -> { [{ definition: { type: "note", content: "a" } }] },
+        tabs: -> { [{ name: "A", widget_ids: [11] }] }
+      )
+      call(d, json).must_equal []
+    end
+
     it "ignores default styles" do
       json = expected_json_with_requests
       json[:widgets][0][:definition][:requests][0][:style] = { line_width: "normal", palette: "dog_classic", line_type: "solid" }

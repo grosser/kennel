@@ -341,13 +341,14 @@ describe Kennel::Api do
         api.update("dashboard", 123, expected)
       end
 
-      it "does nothing when the current dashboard has no tabs" do
+      it "generates tab ids when the current dashboard has no tabs" do
         stub_datadog_request(:get, "dashboard/123").to_return(
           body: { widgets: [] }.to_json
         )
         expected = { widgets: [], tabs: [{ name: "A" }] }
+        SecureRandom.expects(:uuid).returns("uuid-1")
         stub_datadog_request(:put, "dashboard/123")
-          .with(body: { widgets: [], tabs: [{ name: "A" }] }.to_json)
+          .with(body: { widgets: [], tabs: [{ name: "A", id: "uuid-1" }] }.to_json)
           .to_return(body: "{}")
         api.update("dashboard", 123, expected)
       end
