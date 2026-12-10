@@ -312,27 +312,27 @@ describe Kennel::Api do
         api.update("dashboard", 123, expected)
       end
 
-      it "does not hand out group ids to widgets or widget ids to groups" do
+      it "does not hand out top-level ids to nested widgets or nested ids to top-level widgets" do
         stub_datadog_request(:get, "dashboard/123").to_return(
           body: {
             widgets: [
-              { id: 1, definition: { type: "group", title: "Old", widgets: [] } },
-              { id: 111, definition: { title: "Old widget" } }
+              { id: 111, definition: { title: "Old widget" } },
+              { id: 1, definition: { type: "group", title: "Old", widgets: [{ id: 222, definition: { title: "Nested" } }] } }
             ]
           }.to_json
         )
         expected = {
           widgets: [
-            { definition: { title: "New widget" } },
-            { definition: { type: "group", title: "New", widgets: [] } }
+            { definition: { type: "group", title: "New", widgets: [{ definition: { title: "New nested" } }] } },
+            { definition: { title: "New widget" } }
           ]
         }
         stub_datadog_request(:put, "dashboard/123")
           .with(
             body: {
               widgets: [
-                { definition: { title: "New widget" }, id: 111 },
-                { definition: { type: "group", title: "New", widgets: [] }, id: 1 }
+                { definition: { type: "group", title: "New", widgets: [{ definition: { title: "New nested" }, id: 222 }] }, id: 111 },
+                { definition: { title: "New widget" }, id: 1 }
               ]
             }.to_json
           )
