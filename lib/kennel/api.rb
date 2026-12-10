@@ -90,15 +90,16 @@ module Kennel
 
     # keep widget + tab ids stable so stored dashboard urls that point at a widget or tab do not break on every update
     # ids are dropped when diffing since storing them would be ugly, so restore the previous ids by matching widget titles
-    # groups and widgets use separate id pools since tabs reference groups and should not end up pointing at a widget
+    # top-level and nested widgets use separate id pools since tabs reference top-level widgets (groups or not)
+    # and should not end up pointing at a nested widget
     def restore_widget_ids(id, attributes)
       return unless (widgets = attributes[:widgets])
       return unless (current = show("dashboard", id, {}, ignore_404: true))
 
-      old_groups, old_widgets = partition_groups(current[:widgets])
-      new_groups, new_widgets = partition_groups(widgets)
-      reuse_ids(old_groups, new_groups)
-      reuse_ids(old_widgets, new_widgets)
+      old_top, old_nested = partition_top_level(current[:widgets])
+      new_top, new_nested = partition_top_level(widgets)
+      reuse_ids(old_top, new_top)
+      reuse_ids(old_nested, new_nested)
 
       return unless (tabs = attributes[:tabs])
 
@@ -110,11 +111,12 @@ module Kennel
       tabs.each { |tab| tab[:id] ||= SecureRandom.uuid }
     end
 
-    # split all widgets including nested ones into [key, widget] pairs of groups and non-groups
-    def partition_groups(widgets)
+    # split all widgets including nested ones into [key, widget] pairs of top-level and nested widgets
+    # nested keys have a group title prefix, so they have 2 elements
+    def partition_top_level(widgets)
       pairs = []
       each_widget_with_title(widgets) { |key, widget| pairs << [key, widget] }
-      pairs.partition { |_, widget| widget.dig(:definition, :type) == "group" }
+      pairs.partition { |key, _| key.size == 1 }
     end
 
     # assign old ids to new items: exact key matches first, then leftover ids in order to reuse as many ids as possible
