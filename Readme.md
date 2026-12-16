@@ -64,6 +64,8 @@ end
  - add a basic projects and teams so others can copy-paste to get started
  - setup CI build for your repo (travis and Github Actions supported)
  - uncomment `.travis.yml` section for datadog updates on merge (TODO: example setup for Github Actions)
+ - serialize the job that updates datadog, so 2 quick merges cannot apply at the same time and create duplicates
+   (Github Actions: `concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: false }`)
  - follow `Setup` in your repos Readme.md
 <!-- NOT IN -->
 
