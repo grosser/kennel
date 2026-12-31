@@ -19,8 +19,10 @@ describe Kennel::Models::Project do
       TestProject.file_location.must_equal "test/test_helper.rb"
     end
 
-    it "cannot detect if there are no methods" do
-      Class.new(Kennel::Models::Project).file_location.must_be_nil
+    it "fails if there is no constant and no methods" do
+      assert_raises(Kennel::Models::Project::FileLocationNotFound) do
+        Class.new(Kennel::Models::Project).file_location
+      end
     end
 
     it "detects the file location when defaults-plain is used" do
@@ -62,6 +64,54 @@ describe Kennel::Models::Project do
       plain_project_class.file_location.must_equal "dir/foo.rb"
     end
 
+    it "uses the file the class is defined in instead of files of mixins that define methods on it" do
+      eval <<~EVAL, nil, "dir/mixin.rb", 1
+        module Kennel::TestFileLocationMixin
+          def self.included(project)
+            project.defaults(name: -> { "mixin" })
+          end
+        end
+      EVAL
+      eval <<~EVAL, nil, "dir/class.rb", 1
+        class Kennel::TestFileLocationProject < Kennel::Models::Project
+          include Kennel::TestFileLocationMixin
+        end
+      EVAL
+      Kennel::TestFileLocationProject.file_location.must_equal "dir/class.rb"
+    ensure
+      Kennel.send(:remove_const, :TestFileLocationProject) if Kennel.const_defined?(:TestFileLocationProject)
+      Kennel.send(:remove_const, :TestFileLocationMixin) if Kennel.const_defined?(:TestFileLocationMixin)
+    end
+
+    it "falls back to method locations when the constant location is unusable" do
+      eval <<~EVAL, nil, "/nix/will/break/you/dir/foo.rb", 1
+        class Kennel::TestFileLocationFallback < Kennel::Models::Project; end
+      EVAL
+      eval <<~EVAL, nil, "dir/bar.rb", 1
+        Kennel::TestFileLocationFallback.define_method(:my_method) { }
+      EVAL
+      Kennel::TestFileLocationFallback.file_location.must_equal "dir/bar.rb"
+    ensure
+      Kennel.send(:remove_const, :TestFileLocationFallback) if Kennel.const_defined?(:TestFileLocationFallback)
+    end
+
+    it "falls back to method locations when the constant has no source location" do
+      Object.expects(:const_source_location).with("Foo").returns(nil)
+      plain_project_class.stubs(:name).returns("Foo")
+      eval <<~EVAL, nil, "dir/foo.rb", 1
+        plain_project_class.define_method(:my_method) { }
+      EVAL
+      plain_project_class.file_location.must_equal "dir/foo.rb"
+    end
+
+    it "ignores methods without a source location" do
+      plain_project_class.send(:alias_method, :c_hash, :hash) # C methods have no source_location
+      eval <<~EVAL, nil, "dir/foo.rb", 1
+        plain_project_class.define_method(:my_method) { }
+      EVAL
+      plain_project_class.file_location.must_equal "dir/foo.rb"
+    end
+
     it "removes bundler root if absolute" do
       eval <<~EVAL, nil, "#{Bundler.root}/dir/foo.rb", 1
         plain_project_class.define_method(:my_method) { }
@@ -86,17 +136,10 @@ describe Kennel::Models::Project do
       end
     end
 
-    it "caches failure" do
-      c = Class.new(Kennel::Models::Project)
-      c.expects(:instance_methods).times(1).returns []
-      2.times { c.file_location.must_be_nil }
-    end
-
     it "caches success" do
       c = TestProject
       c.remove_instance_variable(:@file_location) rescue false # rubocop:disable Style/RescueModifier
-      original = c.instance_methods(false)
-      c.expects(:instance_methods).times(1).returns original
+      Object.expects(:const_source_location).times(1).with("TestProject").returns(["test/test_helper.rb", 1])
       2.times { c.file_location.must_equal "test/test_helper.rb" }
     end
   end

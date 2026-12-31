@@ -14,20 +14,10 @@ module Kennel
       )
 
       def self.file_location
-        return @file_location if defined?(@file_location)
-        methods = instance_methods(false)
-        if methods.any?
-          @file_location = methods.detect do |method|
-            location = instance_method(method).source_location.first
-            # methods created by `settings` point inside this gem, which is not the project file
-            next if location.start_with?("#{GEM_LIB}/")
-            if (path = find_relative_path(location))
-              break path
-            end
-          end || raise(FileLocationNotFound, "Unable to find file_location for #{name}")
-        else
-          @file_location = nil # not sure if this is actually needed
-        end
+        @file_location ||=
+          file_location_from_constant ||
+          file_location_from_methods ||
+          raise(FileLocationNotFound, "Unable to find file_location for #{name}")
       end
 
       def validated_parts
@@ -41,6 +31,27 @@ module Kennel
       end
 
       private
+
+      # where the class was defined, stable even when mixins add methods from other files via `defaults`/`settings`
+      private_class_method def self.file_location_from_constant
+        return unless name
+        return unless (location = Object.const_source_location(name)&.first)
+        find_relative_path(location)
+      end
+
+      # for classes that were not assigned to a constant, guess from where their methods were defined
+      private_class_method def self.file_location_from_methods
+        instance_methods(false).detect do |method|
+          next unless (location = instance_method(method).source_location&.first) # uncovered
+
+          # methods created by `settings` point inside this gem, which is not the project file
+          next if location.start_with?(GEM_LIB)
+
+          next unless (path = find_relative_path(location))
+
+          return path
+        end
+      end
 
       private_class_method def self.find_relative_path(path)
         return path unless File.absolute_path?(path)
